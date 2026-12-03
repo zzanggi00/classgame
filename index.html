@@ -1,0 +1,32 @@
+﻿<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#fff6e6">
+<title>2학년 끝판왕 · 학년말 오락실</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="app.js"></script>
+</head>
+<body>
+<header><div class="wrap bar"><a class="brand" href="./"><span>✦</span> 학년말 오락실</a><div id="account"><button data-auth>로그인</button></div></div></header>
+<main class="wrap">
+<section class="hero"><div><p class="eyebrow">2학년 학년말 챌린지</p><h1>오늘의 끝판왕은<br><em>바로 우리 반!</em></h1><p>한 판은 짧게, 순위는 끝까지.<br>7가지 게임에서 우리 반 최고기록에 도전해 봐!</p><a class="cta" href="#games">게임 고르기</a></div><div class="art" aria-hidden="true"><span class="spark s1">✦</span><span class="spark s2">✧</span><span class="spark s3">✦</span><div class="console"><div class="screen">• ◡ •</div><div class="controls"><b>✚</b><i></i><i></i></div></div></div></section>
+<section id="games"><div class="section-head"><h2>게임 고르기</h2><span>한 판 최대 5분</span></div><div class="cards" id="cards"></div></section>
+<section class="ranks" id="ranks"><div class="section-head"><h2>🏆 순위표</h2><button id="refresh">새로고침</button></div><label for="rank-game">순위표 선택</label> <select id="rank-game"><option value="total">종합 순위</option></select><div id="rank-list" aria-live="polite"></div></section>
+<section class="rules"><h2>오락실 이용 방법</h2><ul><li>별명과 오락실 전용 비밀번호로 가입해. 별명은 로그인한 다른 참가자도 순위표에서 볼 수 있으니 실명이나 학번은 빼 줘.</li><li>종목마다 학생별 최고기록으로 순위를 매겨. 완성 시간은 짧을수록, 블록 점수는 높을수록 유리해. 기록이 같으면 먼저 세운 학생이 앞서.</li><li>각 종목 1~10등은 등수만큼 점수를 받고, 11등 이후 또는 기록이 없으면 11점이야. 7종목 합계가 낮을수록 종합 순위가 높아. 합계가 같으면 공동 순위야.</li><li>같은 게임의 공식 도전은 연속 두 번까지 할 수 있어. 세 번째는 그 연속 도전의 첫 시작부터 10분이 지나야 해. 다른 게임의 공식 도전을 시작하면 연속 횟수가 초기화돼. 중간에 나간 판도 시작 횟수에 포함돼.</li><li>연습은 로그인 없이 할 수 있어. 연습 결과는 순위와 도전 횟수에 반영되지 않아.</li></ul></section>
+</main>
+<footer class="wrap">✦ 학년말 오락실 · 2학년</footer>
+<dialog id="auth">
+  <div class="modal-head"><h2 id="auth-title">로그인</h2><button id="auth-close" aria-label="닫기">✕</button></div>
+  <p id="auth-server-help" hidden></p>
+  <form id="auth-form">
+    <label>별명<input name="name" required maxlength="20" autocomplete="username"></label>
+    <label>비밀번호<input name="password" type="password" required maxlength="128" autocomplete="current-password" aria-describedby="auth-error"></label>
+    <label id="auth-confirm-label" hidden>비밀번호 확인<input name="passwordConfirmation" type="password" maxlength="128" autocomplete="new-password" aria-describedby="auth-error" disabled></label>
+    <p class="error" id="auth-error" role="alert"></p>
+    <button class="primary" id="auth-submit">로그인</button>
+  </form>
+  <button id="auth-toggle">처음이야 · 회원가입</button>
+</dialog>
+<dialog id="play"><div class="modal-head"><h2 id="game-title"></h2><button id="play-close" aria-label="게임 닫기">✕</button></div><p id="game-help"></p><div id="game-actions"></div><div class="status" id="status"></div><div id="board"></div><p id="game-message" role="status"></p></dialog>
+</body></html>
