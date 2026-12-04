@@ -23,6 +23,11 @@ public static class ArcadeServer {
         public int? value { get; set; }
         public long finished { get; set; }
         public int[] deck { get; set; }
+        public int puzzleId { get; set; }
+    }
+    public class Puzzle {
+        public object question { get; set; }
+        public string answer { get; set; }
     }
     public class Database {
         public List<Account> accounts { get; set; }
@@ -54,12 +59,15 @@ public static class ArcadeServer {
         {"/", "text/html"}, {"/index.html", "text/html"}, {"/style.css", "text/css"}, {"/app.js", "application/javascript"}
     };
     static Database db;
+    static Dictionary<string, Puzzle[]> puzzles;
+    static readonly Random PuzzleRandom = new Random();
     static string directory, dataFile;
     static long Now() { return (long)(DateTime.UtcNow - new DateTime(1970,1,1)).TotalMilliseconds; }
     static int Limit(string game) { return game == "blocks" ? 90000 : 300000; }
 
     public static void Run(string path, int port, bool lan) {
         directory = path;
+        puzzles = Json.Deserialize<Dictionary<string, Puzzle[]>>(File.ReadAllText(Path.Combine(path, "lib", "puzzle-catalog.json")));
         string dataDirectory = Path.Combine(path, "arcade-data");
         Directory.CreateDirectory(dataDirectory);
         dataFile = Path.Combine(dataDirectory, "records.json");
@@ -236,9 +244,17 @@ public static class ArcadeServer {
         }
         if (latest != null && latest.outcome == "started") latest.outcome = "timeout";
         var attempt = new Attempt {name=user,game=game,start=now,ticket=Token(),outcome="started",deck=game == "memory" ? Deck() : null};
+        Puzzle[] pool;
+        object question = null;
+        if (puzzles.TryGetValue(game, out pool)) {
+            var recent = history.Where(a => a.game == game).Take(pool.Length - 1).Select(a => a.puzzleId);
+            var choices = Enumerable.Range(1, pool.Length).Except(recent).ToArray();
+            attempt.puzzleId = choices[PuzzleRandom.Next(choices.Length)];
+            question = pool[attempt.puzzleId - 1].question;
+        }
         db.attempts.Add(attempt);
         Save();
-        Reply(ctx,200,new {ticket=attempt.ticket,deck=attempt.deck});
+        Reply(ctx,200,new {ticket=attempt.ticket,deck=attempt.deck,puzzle=question});
     }
     static int[] Deck() {
         var deck = Enumerable.Range(0,6).Concat(Enumerable.Range(0,6)).ToArray();
@@ -263,15 +279,16 @@ public static class ArcadeServer {
             a.value = BlockScore(Items(data,"actions"),elapsed);
         } else {
             Require(outcome == "solved",400,"게임을 끝낸 뒤 다시 시도해 줘.");
-            bool solved = a.game == "memory" ? ValidMatches(a.deck,Items(data,"actions")) : ValidBoard(a.game,Items(data,"board"));
+            bool solved = a.game == "memory" ? ValidMatches(a.deck,Items(data,"actions")) : ValidBoard(a,Items(data,"board"));
             Require(solved,400,"완성된 게임 결과를 확인할 수 없어.");
             a.value = (int)Math.Min(elapsed,limit);
         }
         a.finished = Now();
         a.outcome = "finished";
     }
-    static bool ValidBoard(string game, object[] board) {
-        string answer = Answers[game];
+    static bool ValidBoard(Attempt attempt, object[] board) {
+        string game = attempt.game;
+        string answer = attempt.puzzleId == 0 ? Answers[game] : puzzles[game][attempt.puzzleId - 1].answer;
         if (board.Length != answer.Length) return false;
         for (int i = 0; i < board.Length; i++) {
             if (!(board[i] is int)) return false;

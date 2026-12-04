@@ -3,6 +3,9 @@
   "framework": null,
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
+  "functions": {
+    "api/arcade.js": { "includeFiles": "lib/puzzle-catalog.json" }
+  },
   "rewrites": [
     {
       "source": "/api/:action(me|ranks|register|login|logout|start|finish|abandon)",

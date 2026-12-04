@@ -41,15 +41,13 @@ async function api(route, body) {
     response = await fetch("/api/" + route, body === undefined ? {} : {
       method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)
     });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error);
-    return data;
-  } catch (error) {
-    if (!response || error instanceof SyntaxError) {
-      throw new Error("이 주소에서 오락실 서버에 연결할 수 없어. 실행한 서버 주소로 다시 접속해 줘.");
-    }
-    throw error;
+  } catch {
+    throw new Error("오락실 서버에 연결할 수 없어. 인터넷 연결과 접속 주소를 확인해 줘.");
   }
+  const data = await response.json().catch(() => null);
+  if (!data) throw new Error("오락실 API가 정상 응답을 보내지 않았어. 배포 관리자에게 알려 줘. (HTTP " + response.status + ")");
+  if (!response.ok) throw new Error(data.error || "오락실 요청에 실패했어. (HTTP " + response.status + ")");
+  return data;
 }
 function formatTime(ms) {
   return (ms / 1000).toFixed(2) + "초";
@@ -199,14 +197,14 @@ async function start(official) {
   pendingStart = true;
   const id = opened;
   const origin = $("game-actions").firstChild;
-  let ticket, deck;
+  let ticket, deck, puzzle;
   try {
-    if (official) ({ticket,deck} = await api("start",{game:id}));
+    if (official) ({ticket,deck,puzzle} = await api("start",{game:id}));
     if (!$("play").open || opened !== id || origin !== $("game-actions").firstChild) {
       if (ticket) await api("abandon",{ticket});
       return;
     }
-    session = {id,ticket,deck,started:performance.now(),limit:id === "blocks" ? 90000 : 300000, active:-1,tool:1,ended:false};
+    session = {id,ticket,deck,puzzle,started:performance.now(),limit:id === "blocks" ? 90000 : 300000, active:-1,tool:1,ended:false};
     $("game-actions").replaceChildren();
     $("game-message").textContent = "";
     initGame(session);
@@ -280,7 +278,7 @@ function initGame(g) {
   if (g.id === "blocks") {
     initBlocks(g);
   } else if (g.id === "slide") {
-    g.values = g.ticket ? slideStart.slice() : [1,2,3,5,0,6,4,7,8];
+    g.values = g.puzzle?.slice() ?? (g.ticket ? slideStart.slice() : [1,2,3,5,0,6,4,7,8]);
     const el = grid(3);
     g.values.forEach((_,i) => cell(g,el,i,j => slide(g,j)));
     renderCells(g);
@@ -342,9 +340,9 @@ function runs(line) {
   }
   return groups;
 }
-function pictureClue(line,color,vertical) {
+function pictureClue(groups,color,vertical) {
   const el = make("span",null,"clue" + (vertical ? " vertical" : ""));
-  for (const [value,count] of runs(line)) {
+  for (const [value,count] of groups) {
     const mark = make("span",String(count));
     if (color) {
       mark.style.color = value === 1 ? "#633bb4" : "#955000";
@@ -358,7 +356,9 @@ function pictureClue(line,color,vertical) {
 }
 function initPicture(g) {
   const picture = g.ticket ? patterns[g.id] : patterns[g.id].slice().reverse();
-  const [rows,cols] = lines(picture,5);
+  const clues = g.puzzle ?? lines(picture,5).map(group => group.map(runs));
+  const [rows,cols] = clues;
+  const target = JSON.stringify(clues);
   const color = g.id === "color";
   g.values = Array(25).fill(0);
   const el = grid(6);
@@ -366,11 +366,11 @@ function initPicture(g) {
   cols.forEach(col => el.append(pictureClue(col,color,true)));
   rows.forEach((row,r) => {
     el.append(pictureClue(row,color,false));
-    row.forEach((_,c) => cell(g,el,r*5+c,i => {
+    for (let c=0;c<5;c++) cell(g,el,r*5+c,i => {
       g.values[i] = g.values[i] === g.tool ? 0 : g.tool;
       renderCells(g);
-      if (JSON.stringify(lines(g.values,5).map(group => group.map(runs))) === JSON.stringify([rows,cols].map(group => group.map(runs)))) finish("solved");
-    }));
+      if (JSON.stringify(lines(g.values,5).map(group => group.map(runs))) === target) finish("solved");
+    });
   });
   const options = color ? [["보라",1],["주황",2],["빈칸 ×",-1]] : [["채우기",1],["빈칸 ×",-1]];
   g.tools = toolrow(options.map(([label,value]) => [label,() => { g.tool = value; renderCells(g); }]));
@@ -387,11 +387,11 @@ function towerClues(values) {
 }
 function initNumbers(g) {
   const sky = g.id === "sky";
-  g.answer = g.ticket ? skyAnswer : skyAnswer.slice().reverse();
-  g.givens = g.ticket ? sudoku : sudoku.map(n => n ? 5-n : 0);
+  if (sky) g.clues = g.puzzle ?? towerClues(g.ticket ? skyAnswer : skyAnswer.slice().reverse());
+  else g.givens = g.puzzle ?? (g.ticket ? sudoku : sudoku.map(n => n ? 5-n : 0));
   g.values = sky ? Array(16).fill(0) : g.givens.slice();
   const el = grid(sky ? 6 : 4);
-  const [left,top,right,bottom] = towerClues(g.answer);
+  const [left,top,right,bottom] = g.clues ?? [];
   const clue = value => el.append(make("span",value,"clue"));
   if (sky) { clue(""); top.forEach(clue); clue(""); }
   for (let r=0;r<4;r++) {
@@ -420,7 +420,7 @@ function number(g,value) {
   if (![...rows,...cols].every(complete)) return;
   if (g.id === "sudoku") {
     if ([0,2,8,10].every(i => complete([g.values[i],g.values[i+1],g.values[i+4],g.values[i+5]]))) finish("solved");
-  } else if (JSON.stringify(towerClues(g.values)) === JSON.stringify(towerClues(g.answer))) finish("solved");
+  } else if (JSON.stringify(towerClues(g.values)) === JSON.stringify(g.clues)) finish("solved");
 }
 function renderCells(g) {
   g.cells.forEach((el,i) => {
