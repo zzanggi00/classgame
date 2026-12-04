@@ -2,6 +2,7 @@ import { createHash, createHmac, randomBytes, randomUUID, scrypt, timingSafeEqua
 import { promisify } from "node:util";
 import { database, DbError, rpc, table } from "../lib/supabase.mjs";
 import { GAME_IDS, makeDeck, validateResult } from "../lib/game-results.mjs";
+import { choosePuzzle, hasPuzzle, puzzleCount, puzzleFor } from "../lib/puzzles.mjs";
 
 const derive = promisify(scrypt);
 const sessionSeconds = 12 * 60 * 60;
@@ -150,6 +151,31 @@ async function finishAttempt(user, data, abandon, now) {
   return existing;
 }
 
+async function startAttempt(user, game) {
+  requireValue(GAME_IDS.includes(game), 400, "게임을 다시 골라 줘.");
+  let deck = game === "memory" ? makeDeck() : null;
+  if (hasPuzzle(game)) {
+    const recent = await database(table("arcade_attempts", {
+      user_id: "eq." + user.id,
+      game: "eq." + game,
+      select: "deck",
+      order: "started_at.desc",
+      limit: String(puzzleCount(game) - 1)
+    }));
+    // The existing per-attempt array stores the memory deck or one puzzle ID.
+    deck = [choosePuzzle(game, recent.map(attempt => attempt.deck?.[0]))];
+  }
+  const result = await rpc("arcade_start", {
+    p_user: user.id, p_game: game, p_ticket: randomUUID(), p_deck: deck
+  });
+  requireValue(!result.error, result.status, result.error);
+  return {
+    ticket: result.ticket,
+    deck: game === "memory" ? result.deck : null,
+    puzzle: hasPuzzle(game) ? puzzleFor(game, result.deck[0]).question : null
+  };
+}
+
 export default async function handler(request, response) {
   const now = Date.now();
   try {
@@ -174,15 +200,7 @@ export default async function handler(request, response) {
     if (action === "me") return json(response, 200, { name: user?.name ?? null });
     requireValue(user, 401, action === "ranks" ? "로그인하면 오락실 순위표를 볼 수 있어." : "먼저 로그인해 줘.");
     if (action === "ranks") return json(response, 200, await rpc("arcade_ranks", { p_user: user.id }));
-    if (action === "start") {
-      requireValue(GAME_IDS.includes(data.game), 400, "게임을 다시 골라 줘.");
-      const result = await rpc("arcade_start", {
-        p_user: user.id, p_game: data.game, p_ticket: randomUUID(),
-        p_deck: data.game === "memory" ? makeDeck() : null
-      });
-      requireValue(!result.error, result.status, result.error);
-      return json(response, 200, result);
-    }
+    if (action === "start") return json(response, 200, await startAttempt(user, data.game));
     return json(response, 200, await finishAttempt(user, data, action === "abandon", now));
   } catch (error) {
     const status = Number.isInteger(error.status) && error.status >= 400 && error.status < 600 ? error.status : 500;
